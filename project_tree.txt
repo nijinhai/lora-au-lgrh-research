@@ -1,0 +1,89 @@
+Folder PATH listing for volume D:
+Volume serial number is 0373-32C5
+D:.
+|   .gitignore
+|   config.yaml
+|   GETTING_STARTED.md
+|   mvp-1.txt
+|   PROJECT_STATUS.md
+|   project_tree.txt
+|   README.md
+|   requirements.txt
+|   spec.md
+|   ×Ü¸Ù.7z
+|   
++---configs
+|       default.yaml
+|       
++---data
++---docs
+|       ARCHITECTURE.md
+|       
++---scripts
+|       download_data.py
+|       quick_test.py
+|       reproduce.sh
+|       setup.sh
+|       train_baseline.py
+|       
++---src
+|   |   __init__.py
+|   |   
+|   +---eval
+|   |       __init__.py
+|   |       
+|   +---models
+|   |   |   active_attention.py
+|   |   |   backbone.py
+|   |   |   lgrh.py
+|   |   |   lora_au.py
+|   |   |   __init__.py
+|   |   |   
+|   |   \---__pycache__
+|   |           active_attention.cpython-310.pyc
+|   |           backbone.cpython-310.pyc
+|   |           lgrh.cpython-310.pyc
+|   |           lora_au.cpython-310.pyc
+|   |           __init__.cpython-310.pyc
+|   |           
+|   +---tasks
+|   |   |   __init__.py
+|   |   |   
+|   |   +---code_problems
+|   |   |   |   dataset.py
+|   |   |   |   verifier.py
+|   |   |   |   __init__.py
+|   |   |   |   
+|   |   |   +---tests
+|   |   |   \---__pycache__
+|   |   |           verifier.cpython-310.pyc
+|   |   |           __init__.cpython-310.pyc
+|   |   |           
+|   |   +---json_extraction
+|   |   |   |   dataset.py
+|   |   |   |   schemas.py
+|   |   |   |   verifier.py
+|   |   |   |   __init__.py
+|   |   |   |   
+|   |   |   \---__pycache__
+|   |   |           schemas.cpython-310.pyc
+|   |   |           verifier.cpython-310.pyc
+|   |   |           __init__.cpython-310.pyc
+|   |   |           
+|   |   \---__pycache__
+|   |           __init__.cpython-310.pyc
+|   |           
+|   +---training
+|   |   |   loop.py
+|   |   |   __init__.py
+|   |   |   
+|   |   \---__pycache__
+|   |           loop.cpython-310.pyc
+|   |           __init__.cpython-310.pyc
+|   |           
+|   \---__pycache__
+|           __init__.cpython-310.pyc
+|           
+\---tests
+        test_invariants.py
+        

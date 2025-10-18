@@ -1,0 +1,2 @@
+"""JSON extraction task (SWDE)"""
+

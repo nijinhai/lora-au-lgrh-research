@@ -1,0 +1,147 @@
+# 快速测试配置（基于 default.yaml）
+# 用于快速验证训练流程
+
+model:
+  backbone: "EleutherAI/pythia-160m"
+  d_model: 768
+  n_heads: 12
+  n_layers: 12
+  seq_len: 256  # 减少到 256（更快）
+  d_ff: 3072
+  dropout: 0.1
+  
+  lora:
+    enabled: false
+    rank: 8
+    alpha: 4
+    dropout: 0.1
+    target_modules:
+      - "attention.query_key_value"
+      - "attention.dense"
+      - "mlp.dense_h_to_4h"
+      - "mlp.dense_4h_to_h"
+    layers: [2, 5]
+  
+  lgrh:
+    enabled: false
+    gamma_init: 0.0
+    gamma_lr: 1.0e-3
+    highway_type: "mlp"
+    mlp_expansion: 1.5
+    layers: [2, 5]
+  
+  active_attention:
+    enabled: false
+    rho: 0.10
+    hysteresis_delta: 0.05
+    min_dwell_steps: 8
+    coarse_mode: "skip_modules"
+
+training:
+  optimizer:
+    type: "adamw_8bit"
+    lr: 3.0e-4
+    betas: [0.9, 0.999]
+    weight_decay: 0.01
+    eps: 1.0e-8
+  
+  lr_scheduler:
+    type: "cosine_with_warmup"
+    warmup_steps: 10  # 减少到 10
+    total_steps: 100   # 减少到 100
+  
+  batch_size: 1
+  gradient_accumulation_steps: 4  # 减少到 4（更快看到权重更新）
+  effective_batch_size: 4
+  max_grad_norm: 1.0
+  
+  mixed_precision: "fp16"
+  gradient_checkpointing: true
+  
+  rsft:
+    enabled: false
+    k_samples: 2
+    temperature: 0.8
+    skip_invalid: true
+  
+  # 快速测试的检查点配置
+  save_steps: 20      # 20 步保存一次
+  eval_steps: 10      # 10 步评估一次
+  logging_steps: 1    # 每步都记录
+  save_total_limit: 2
+  output_dir: "./outputs"
+
+data:
+  json_extraction:
+    enabled: true
+    verticals: ["university", "restaurant", "job"]
+    data_dir: "./data/swde"
+    train_ratio: 0.7
+    val_ratio: 0.15
+    test_ratio: 0.15
+    max_samples_per_vertical: 100
+  
+  code_problems:
+    enabled: true
+    train_dataset: "mbpp"
+    eval_dataset: "humaneval"
+    data_dir: "./data/code"
+    max_train_samples: 50  # 限制到 50 个样本
+    test_timeout: 5
+    test_memory_limit: "256MB"
+  
+  num_workers: 0  # Windows 上设为 0
+  prefetch_factor: 2
+
+evaluation:
+  metrics:
+    - "accuracy"
+    - "pass@1"
+    - "f1"
+  
+  compute_metrics:
+    - "flops"
+    - "latency_mean"
+    - "latency_p95"
+    - "latency_p99"
+    - "memory_peak"
+  
+  behavior_metrics:
+    - "gating_ratio"
+    - "switch_frequency"
+    - "au_activation_rate"
+  
+  stability_metrics:
+    - "nan_count"
+    - "grad_norm_mean"
+    - "grad_norm_max"
+    - "loss_smoothness"
+  
+  ab_test:
+    enabled: false
+    significance_level: 0.05
+    test_method: "wilcoxon"
+
+logging:
+  backend: "tensorboard"
+  log_dir: "./logs"
+  project_name: "mvp-1-quick-test"
+  run_name: null
+  
+  wandb:
+    entity: null
+    project: "mvp-1"
+    tags: ["quick-test", "baseline"]
+
+environment:
+  seed: 42
+  cuda_deterministic: false
+  num_threads: 4
+  device: "cuda"
+
+reproducibility:
+  save_config: true
+  save_results_json: true
+  plot_pareto: true
+  output_format: ["png", "pdf"]
+

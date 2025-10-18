@@ -1,0 +1,51 @@
+# MVP-1 Python 依赖
+# 注意：优先使用 conda（config.yaml），此文件为备用
+
+# Deep Learning
+torch>=2.0.0
+transformers>=4.35.0
+peft>=0.7.0
+accelerate>=0.25.0
+bitsandbytes>=0.41.0
+
+# Data
+datasets>=2.15.0
+evaluate>=0.4.0
+sentencepiece>=0.1.99
+
+# JSON 验证
+jsonschema>=4.20.0
+fastjsonschema>=2.19.0
+
+# HTML 解析
+lxml>=4.9.0
+beautifulsoup4>=4.12.0
+
+# 工具
+regex>=2023.10.0
+dateparser>=1.2.0
+phonenumbers>=8.13.0
+
+# 测试
+pytest>=7.4.0
+
+# 日志与监控
+tensorboard>=2.15.0
+# wandb>=0.16.0  # 可选
+
+# 代码质量
+ruff>=0.1.0
+black>=23.11.0
+mypy>=1.7.0
+
+# 其他
+pyyaml>=6.0
+tqdm>=4.66.0
+numpy>=1.24.0
+pandas>=2.1.0
+matplotlib>=3.8.0
+scipy>=1.11.0
+
+# 数学符号（固定版本避免冲突）
+sympy==1.13.1
+

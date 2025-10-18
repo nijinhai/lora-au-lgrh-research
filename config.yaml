@@ -1,0 +1,28 @@
+name: ai_poc
+channels: [pytorch, nvidia, conda-forge, defaults]
+dependencies:
+  - python=3.10
+  - pytorch
+  - pytorch-cuda=12.1
+  - pip
+  - pip:
+      - sympy==1.13.1  # 必须固定版本，避免与torch冲突
+      - transformers
+      - peft
+      - accelerate
+      - bitsandbytes
+      - datasets
+      - evaluate
+      - sentencepiece
+      - jsonschema
+      - fastjsonschema
+      - lxml
+      - beautifulsoup4
+      - regex
+      - dateparser
+      - phonenumbers
+      - pytest
+      - tensorboard
+      - ruff
+      - black
+      - mypy

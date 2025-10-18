@@ -1,0 +1,174 @@
+# MVP-1 默认配置
+# 对应 ARCHITECTURE.md v1.0
+
+# ===== 模型配置 =====
+model:
+  # 基座模型
+  backbone: "EleutherAI/pythia-160m"
+  
+  # Transformer 配置（以 Pythia 原生为准，此处仅示例）
+  d_model: 768  # Pythia-160m 实际值
+  n_heads: 12
+  n_layers: 12
+  seq_len: 512  # 起步值，6GB 显存友好
+  d_ff: 3072
+  dropout: 0.1
+  
+  # LoRA-AU 配置
+  lora:
+    enabled: false  # Step 1 Baseline 先关闭
+    rank: 8
+    alpha: 4  # 不可为 0！
+    dropout: 0.1
+    target_modules:
+      - "attention.query_key_value"
+      - "attention.dense"
+      - "mlp.dense_h_to_4h"
+      - "mlp.dense_4h_to_h"
+    layers: [2, 5]  # 第 3、6 层 (0-indexed)
+  
+  # L-GRH 配置
+  lgrh:
+    enabled: false  # Step 1 Baseline 先关闭
+    gamma_init: 0.0  # 零侵入初始化
+    gamma_lr: 1.0e-3  # 独立学习率
+    highway_type: "mlp"  # 'mlp' 或 'attention'
+    mlp_expansion: 1.5  # MLP 加宽倍数
+    layers: [2, 5]  # 与 LoRA-AU 同层
+  
+  # 主动注意力配置
+  active_attention:
+    enabled: false  # Step 1 Baseline 先关闭
+    rho: 0.10  # Top-k 比例 (10%)
+    hysteresis_delta: 0.05  # 滞回窗口
+    min_dwell_steps: 8  # 最小驻留时间
+    coarse_mode: "skip_modules"  # 'skip_modules' 或 'reduce_heads'
+
+# ===== 训练配置 =====
+training:
+  # 优化器
+  optimizer:
+    type: "adamw_8bit"
+    lr: 3.0e-4
+    betas: [0.9, 0.999]
+    weight_decay: 0.01
+    eps: 1.0e-8
+  
+  # 学习率调度
+  lr_scheduler:
+    type: "cosine_with_warmup"
+    warmup_steps: 500
+    total_steps: 10000
+  
+  # 批次与精度
+  batch_size: 1  # 6GB 显存限制
+  gradient_accumulation_steps: 32
+  effective_batch_size: 32
+  max_grad_norm: 1.0
+  
+  # 混合精度
+  mixed_precision: "fp16"
+  gradient_checkpointing: true
+  
+  # RSFT 配置
+  rsft:
+    enabled: false  # Step 1 Baseline 先关闭
+    k_samples: 2  # 无标数据采样数
+    temperature: 0.8
+    skip_invalid: true  # 跳过未通过验证的样本
+  
+  # 检查点
+  save_steps: 1000
+  eval_steps: 500
+  logging_steps: 50
+  save_total_limit: 3
+  output_dir: "./outputs"
+
+# ===== 数据配置 =====
+data:
+  # 任务 A：JSON 抽取 (SWDE)
+  json_extraction:
+    enabled: true
+    verticals: ["university", "restaurant", "job"]
+    data_dir: "./data/swde"
+    train_ratio: 0.7
+    val_ratio: 0.15
+    test_ratio: 0.15
+    max_samples_per_vertical: 1000  # 限制样本数
+  
+  # 任务 B：代码问题
+  code_problems:
+    enabled: true
+    train_dataset: "mbpp"
+    eval_dataset: "humaneval"
+    data_dir: "./data/code"
+    max_train_samples: 500  # 限制 MBPP 样本数
+    test_timeout: 5  # pytest 超时（秒）
+    test_memory_limit: "256MB"
+  
+  # 数据加载
+  num_workers: 2
+  prefetch_factor: 2
+
+# ===== 评测配置 =====
+evaluation:
+  # 任务指标
+  metrics:
+    - "accuracy"
+    - "pass@1"
+    - "f1"  # JSON 抽取
+  
+  # 计算指标
+  compute_metrics:
+    - "flops"
+    - "latency_mean"
+    - "latency_p95"
+    - "latency_p99"
+    - "memory_peak"
+  
+  # 行为指标
+  behavior_metrics:
+    - "gating_ratio"
+    - "switch_frequency"
+    - "au_activation_rate"
+  
+  # 稳定性指标
+  stability_metrics:
+    - "nan_count"
+    - "grad_norm_mean"
+    - "grad_norm_max"
+    - "loss_smoothness"
+  
+  # A/B 测试
+  ab_test:
+    enabled: false
+    significance_level: 0.05
+    test_method: "wilcoxon"
+
+# ===== 日志与监控 =====
+logging:
+  backend: "tensorboard"  # 'tensorboard' 或 'wandb'
+  log_dir: "./logs"
+  project_name: "mvp-1-poc"
+  run_name: null  # 自动生成
+  
+  # W&B 配置（如果使用）
+  wandb:
+    entity: null
+    project: "mvp-1"
+    tags: ["baseline", "pythia-160m"]
+
+# ===== 环境配置 =====
+environment:
+  seed: 42
+  cuda_deterministic: false  # True 会降低性能
+  num_threads: 4
+  device: "cuda"  # 'cuda' 或 'cpu'
+  
+# ===== 复现配置 =====
+reproducibility:
+  save_config: true
+  save_results_json: true
+  plot_pareto: true
+  output_format: ["png", "pdf"]
+

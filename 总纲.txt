@@ -1,0 +1,210 @@
+项目总纲（PoC 可落地版）
+
+目标：在 GTX 1660 上，以最小改动跑通“随处可建抽象 → 主动分配算力 → 可验证解题”的闭环，产出可复现数据与清晰的指标—算力 Pareto 曲线；为后续扩展（更长序列/更强 GPU/SSM 内核）留接口。
+
+1) 范围与成功标准
+
+范围
+
+主干：Transformer（先不与 Mamba 并行）
+
+抽象层（AU）：Adapter/LoRA-AU（必选）、Latent-Token-AU(K=8，可选一处)
+
+高速路：L-GRH（同层门控残差，γ=0 起步）、CL-TH（跨层瞬移，γ=0，可加一致性回路）、CO-H（控制量调制，Δ=0）
+
+训练：两相推理（coarse→refine）+ 心流调度（Explore/Consolidate/Expand/Grow）
+
+解题：Verifier-Augmented LM（RSFT）；可验证任务 2 个：HTML→JSON 抽取、函数小题（pytest）
+
+成功标准（Definition of Done）
+
+uplift A/B：开启 AU/高速路 后，主任务指标中位提升>0（显著）
+
+Pareto：给出指标—FLOPs/延迟曲线，存在优于基线的前沿点
+
+稳定性：门控抖动受控（每 100 step 开关次数≤K），无 NaN/爆梯度
+
+可复现：一键 reproduce.sh 复现结果，导出 results.json 与曲线
+
+报告：PoC 报告 v1（方法、设置、曲线、消融、失败分析、成本）
+
+2) 系统总览
+
+主干（Backbone）：8 层 Transformer，d=512, heads=8, seq=512–1024（≈100–150M）
+
+抽象层（AU）
+
+统一接口：z = Enc(h_ℓ) → ĥ_ℓ = Mod(h_ℓ, z)（Mod=FiLM/Adapter/LoRA）
+
+Adapter/LoRA-AU：两处插槽；零侵入起步（初始增量为 0）
+
+Latent-Token-AU：一处；K=8 latent 以 cross-attn 汇聚信息（信息瓶颈）
+
+高速路
+
+L-GRH：y = x + γ·H(x)，γ=0 初始化（前向零影响，梯度仍有恒等通路）
+
+CL-TH：h_m += γ·P(h_ℓ)（低秩投影），可加一致性回路 Q(h_m)≈h_ℓ（遮蔽/InfoNCE）
+
+CO-H：只调注意力温度/偏置等控制量，Δ=0 初始化
+
+主动注意力（Active Attention）
+
+粗前向得到误差/惊讶度 e → Top-k token/片段细化（增头/增窗/启用 AU/高速路）
+
+心流调度（Flow Controller）
+
+循环：Explore→Consolidate（固化）→Expand（不稳增配）→Grow（在稳定层上生长新 AU）
+
+预算：把 FLOPs 当约束，用拉格朗日对偶维持目标预算 B；门控设滞回+最小驻留
+
+验证器外环（不改 LM 内核）
+
+RSFT：每题采样 k=2–3，仅用通过验证的完整文本做 LM 微调
+
+验证器：JSON Schema + 交叉字段规则、pytest 沙箱
+
+3) 训练与评测管线
+
+两相推理
+
+coarse：降头/短窗/紧凑 MLP；统计 e
+
+refine：对 Top-k 位置开启 AU/高速路或增配头/窗
+
+损失
+
+主任务 L_task + 遮蔽一致性/InfoNCE L_cons + 稀疏/多样性/MDL + 对偶预算项 λ·FLOPs
+
+评测（四类 KPI 面板）
+
+任务：准确率/Pass@1 + 校准（ECE/Brier）
+
+计算：平均/95th 延迟、FLOPs、显存
+
+行为：门控占比/熵、开关次数、uplift A/B 分布
+
+稳定：梯度范数、NaN、D(h,ĥ) 收敛
+
+A/B 设计
+
+同一 batch：随机一半不开闸（禁 AU/高速路/细化），另一半开 → 记录 uplift 分布
+
+裁剪/合并
+
+每 N 步：按边际增益保留前 M 个 AU/通路；其余裁剪或合并（聚类蒸馏）
+
+4) 数据与任务
+
+任务 A：HTML → JSON 抽取
+
+数据：你现有抓取样本；标签=自动抽取 + 人工小样纠偏
+
+验证：JSON Schema、字段间约束（单位/范围/依赖）
+
+任务 B：函数小题（代码）
+
+数据：自合成（小算子/字符串处理/日期计算）
+
+验证：pytest 沙箱（限时/限资源/无网）
+
+混合策略：真实:合成≈7:3；OOS 池 + 回访（避免偏置）
+
+5) 关键超参（1660 友好）
+
+批与精度：显存 batch=1–2，梯度累积堆到 global_batch≈32；FP16 autocast + GradScaler
+
+优化器：8-bit Adam（bitsandbytes）
+
+Adapter/LoRA：rank=4–8；Latent K=8；CL-TH 投影秩 r=8
+
+主动注意力：Top-k=5–10% token/片段；门控滞回=2–3 个 step；最小驻留=8–16 个 step
+
+预算：起步 B=20%；每 100–200 step 更新对偶 λ（小步长）
+
+6) 代码与配置
+repo/
+  src/
+    backbone/transformer.py
+    au/
+      adapter_au.py         # Enc/Mod
+      latent_token_au.py    # K=8 cross-attn
+    highways/
+      l_grh.py              # γ=0
+      cl_th.py              # ℓ→m 低秩投影 + 一致性
+      co_h.py               # 控制旋钮 Δ=0
+    attention/active.py     # 两相推理 + Top-k 细化
+    flow/controller.py      # Explore/Consolidate/Expand/Grow + 对偶预算
+    verifier/
+      json_schema.py
+      code_sandbox.py
+    train.py
+    eval.py
+  configs/
+    base.yaml               # 模型/训练/预算/门控参数
+  scripts/
+    download_data.sh
+    reproduce.sh
+  results/                  # results.json, 图表
+  README.md
+
+
+关键 CLI 开关
+
+--disable_au --disable_highway --fixed_budget（Fail-Safe 回退）
+
+--two_phase --topk=0.1 --budget=0.2 --ablation=...
+
+--rsft_k=3 --verifier=json|pytest
+
+7) 实验计划（PoC 最少组）
+
+基线：纯 Transformer，固定预算推理
+
++ Adapter-AU（两处）
+
++ L-GRH（同层，γ=0 起步）
+
++ CL-TH(ℓ→m)（含/不含一致性回路）
+
++ Latent-Token-AU(K=8)
+
+主动注意力（Top-k 细化）
+
+RSFT（k=2→3）+ 验证器
+
+每组都出：主指标、Pareto 曲线、uplift A/B 分布、P95 延迟、失败样本簇
+
+8) 风险与止损
+
+学拷贝：一致性用遮蔽/InfoNCE + 瓶颈；uplift≤0 → 自动关
+
+门控抖动：滞回+最小驻留；预算对偶代替纯惩罚
+
+加速落空：尽量结构化稀疏/分桶；准备固定预算模式
+
+验证器“被游戏”：对抗单测/破坏题；验证与训练解耦更新
+
+数值稳定（长序列/SSM 未来用）：步长/谱半径硬边界；梯度裁剪
+
+9) 扩展路线（PoC 之后）
+
+混用 Mamba/SSM：先替换 1–2 个上层块，引入 SSM-AU + CO-H（步长/窗口/秩）
+
+DPO/偏好学习：在 RSFT 稳定后再加，仍保持文本预测范式
+
+多模态：Perceiver-style latent 复用；抽象层接口不变
+
+分布式/更长序列：硬件升级后验证性能与质量收益
+
+10) Milestone（建议）
+
+PoC v0：Adapter-AU + L-GRH + 两相推理 + RSFT（小题/抽取）
+
+PoC v1：加一条 CL-TH 与 Latent-AU，完整面板与报告
+
+评审点：是否进入 Mamba 混用、是否扩任务/扩模型
+
+一句话开始法
+
+先按 configs/base.yaml 跑 基线→Adapter-AU→L-GRH→CL-TH 四步曲；并行把 JSON/pytest 验证器接上做 RSFT（k=2）。等第一张 Pareto+uplift 图出来，我们就算成功点火，剩下就是扩实验矩阵与写报告了。

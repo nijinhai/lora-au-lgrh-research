@@ -1,0 +1,169 @@
+# MVP-1 Step 2 配置：AU + L-GRH
+# 基于 default.yaml，启用 LoRA-AU 和 L-GRH
+
+# ===== 模型配置 =====
+model:
+  backbone: "EleutherAI/pythia-160m"
+  
+  d_model: 768
+  n_heads: 12
+  n_layers: 12
+  seq_len: 512
+  d_ff: 3072
+  dropout: 0.1
+  
+  # LoRA-AU 配置 - ENABLED for Step 2
+  lora:
+    enabled: true  # ✅ ENABLED
+    rank: 8
+    alpha: 4.0  # ⚠️ 必须 > 0！
+    dropout: 0.1
+    target_modules:
+      - "attention.query_key_value"
+      - "attention.dense"
+      - "mlp.dense_h_to_4h"
+      - "mlp.dense_4h_to_h"
+    layers: [2, 5]  # 第 3、6 层 (0-indexed)
+  
+  # L-GRH 配置 - ENABLED for Step 2
+  lgrh:
+    enabled: true  # ✅ ENABLED
+    gamma_init: 0.0  # ⚠️ 必须为 0.0（零侵入）
+    gamma_lr: 1.0e-3
+    highway_type: "mlp"
+    mlp_expansion: 1.5
+    layers: [2, 5]  # 与 LoRA-AU 同层
+  
+  # 主动注意力配置 - DISABLED for Step 2
+  active_attention:
+    enabled: false  # ❌ Step 3 才启用
+    rho: 0.10
+    hysteresis_delta: 0.05
+    min_dwell_steps: 8
+    coarse_mode: "skip_modules"
+
+# ===== 训练配置 =====
+training:
+  optimizer:
+    type: "adamw_8bit"
+    lr: 3.0e-4
+    betas: [0.9, 0.999]
+    weight_decay: 0.01
+    eps: 1.0e-8
+  
+  lr_scheduler:
+    type: "cosine_with_warmup"
+    warmup_steps: 500
+    total_steps: 10000
+  
+  batch_size: 1
+  gradient_accumulation_steps: 32
+  effective_batch_size: 32
+  max_grad_norm: 1.0
+  
+  mixed_precision: "fp16"
+  gradient_checkpointing: true
+  
+  # RSFT 配置 - DISABLED for Step 2
+  rsft:
+    enabled: false  # ❌ Step 3 才启用
+    k_samples: 2
+    temperature: 0.8
+    skip_invalid: true
+  
+  save_steps: 1000
+  eval_steps: 500
+  logging_steps: 50
+  save_total_limit: 3
+  output_dir: "./outputs/step2_au_lgrh"
+
+# ===== 数据配置 =====
+data:
+  json_extraction:
+    enabled: true
+    verticals: ["university", "restaurant", "job"]
+    data_dir: "./data/swde"
+    train_ratio: 0.7
+    val_ratio: 0.15
+    test_ratio: 0.15
+    max_samples_per_vertical: 1000
+  
+  code_problems:
+    enabled: true
+    train_dataset: "mbpp"
+    eval_dataset: "humaneval"
+    data_dir: "./data/code"
+    max_train_samples: 500
+    test_timeout: 5
+    test_memory_limit: "256MB"
+  
+  num_workers: 2
+  prefetch_factor: 2
+
+# ===== 评测配置 =====
+evaluation:
+  metrics:
+    - "accuracy"
+    - "pass@1"
+    - "f1"
+  
+  compute_metrics:
+    - "flops"
+    - "latency_mean"
+    - "latency_p95"
+    - "memory_peak"
+  
+  behavior_metrics:
+    - "gating_ratio"
+    - "au_activation_rate"
+  
+  stability_metrics:
+    - "nan_count"
+    - "grad_norm_mean"
+    - "grad_norm_max"
+  
+  ab_test:
+    enabled: false
+
+# ===== 日志与监控 =====
+logging:
+  backend: "tensorboard"
+  log_dir: "./logs"
+  project_name: "mvp-1-step2"
+  run_name: null
+  
+  wandb:
+    entity: null
+    project: "mvp-1"
+    tags: ["step2", "au", "lgrh", "pythia-160m"]
+
+# ===== 环境配置 =====
+environment:
+  seed: 42
+  cuda_deterministic: false
+  num_threads: 4
+  device: "cuda"
+
+# ===== 复现配置 =====
+reproducibility:
+  save_config: true
+  save_results_json: true
+  plot_pareto: false  # Step 3 才需要
+  output_format: ["png"]
+
+# ===== Step 2 特定配置 =====
+step2:
+  # 监控配置
+  monitor:
+    enabled: true
+    log_interval: 10  # 每 10 步记录一次
+    track_gamma: true
+    track_lora_norms: true
+    save_history: true
+  
+  # 验证配置
+  verification:
+    verify_initial_invariance: true
+    tolerance: 1.0e-5
+    run_gradient_test: true
+

@@ -1,0 +1,109 @@
+MVP-1 架构（只要这 5 件事）
+
+基座模型：EleutherAI/pythia-160m（下载即用，作为 SFT 起点）
+
+主干：8 层 Transformer（d_model=512, heads=8, seq_len=512–1024）
+
+先不碰 Mamba、不加复杂核。
+
+抽象层（AU）= Adapter/LoRA（两处插槽）
+
+作用：最轻量的“抽象/调制”。
+
+实现：FiLM/Adapter/LoRA，增量=0 初始化（初始前向不变）。
+
+同层“高速路” L-GRH（和 AU 同层）
+
+公式：y = x + γ·H(x)，γ=0 初始化（前向零影响，保留恒等梯度）。
+
+H(x) 可用“加宽 MLP / 更大头数”的小模块。
+
+主动注意力（最简 Top-k 细化）
+
+两相前向：
+
+coarse：降头/降维的轻前向，计算每 token 的惊讶度 e = −log p(token)；
+
+refine：只对 Top-k% 的 token/片段开启 AU + 高速路（或把头数/MLP 放大一档）。
+
+固定预算起步：比如 k=10%；不做对偶/自适应（简化）。
+
+验证器增强 LM（RSFT）
+
+每题采样 k=2 个候选 → 通过验证器（JSON Schema / pytest）才计入训练；没通过就丢。
+
+仍是纯交叉熵训练，不上 RL/DPO（后续再说）。
+
+刻意不做：跨层瞬移（CL-TH）、latent tokens、控制型高速路、心流四阶段、InfoNCE/重构一致性、对偶预算、Mamba。等 MVP-1 出图再逐步加。
+
+训练循环（极简伪代码）
+for step, batch in loader:
+    with autocast():
+        # 1) 粗前向：轻配置（少头/小MLP）
+        logits_coarse, states = model.forward(batch, mode="coarse")
+        e = token_nll(logits_coarse, batch.labels)  # 惊讶度
+        
+        # 2) 选 Top-k token/片段
+        mask = topk_mask(e, ratio=0.10, hysteresis=True)
+
+        # 3) 细化前向：只在 mask 位置开启 AU + L-GRH 或加大头/MLP
+        logits = model.forward(batch, mode="refine", refine_mask=mask)
+
+        # 4) 验证器增强（RSFT）
+        if verifier_pass(logits, batch):
+            loss = cross_entropy(logits, batch.labels)
+        else:
+            continue  # 丢弃该样本，进入下一个
+
+    scaler.scale(loss).backward()
+    step_optim()
+
+数据与任务（两项就够）
+
+任务 A：HTML → JSON 抽取（验证=JSON Schema + 字段一致性）
+
+任务 B：函数小题（代码）（验证=pytest 沙箱；限时/限资源/无网）
+
+真实:合成≈7:3；先不做复杂多域混训。
+
+指标面板（只保留 4 组）
+
+任务：准确率/Pass@1
+
+计算：平均/95th 延迟、FLOPs、显存
+
+行为：门控占比、Top-k 稳定度（开关次数/100 step）
+
+稳定：NaN 计数、梯度范数
+
+A/B（可选）：隔 batch 关闭“细化”（AU+高速路）做对照；若中位提升≤0，直接关掉细化。
+
+成功标准（Definition of Done）
+
+在至少 1 个任务上，开启细化相对“全关”指标显著提升（p<0.05 的中位 uplift）。
+
+给出一张指标-FLOPs Pareto 曲线，存在优于基线的点。
+
+推理 P95 延迟稳定（抖动<15%），训练无 NaN。
+
+reproduce.sh 一键复现产出 results.json 与曲线。
+
+1660 上的默认超参
+
+FP16 + GradScaler，8-bit Adam；梯度累积堆到 global_batch≈32；
+
+AU/LoRA rank=4–8；L-GRH 放大倍数×1.5；Top-k=10%；
+
+seq_len 512 起步（能跑再试 1024）。
+
+实施顺序（3 步走）
+
+基线：纯 Transformer，任务可跑通，出第一条指标/延迟。
+
++AU/LoRA 两处 + L-GRH 同层（γ=0 起步）：验证“开关不变更前向”的性质。
+
++Top-k 细化 + RSFT(k=2)：出 uplift 与 Pareto 曲线 → 写 PoC v0 小结。
+
+如果一句话概括 MVP-1：
+
+Transformer 主干 + 两处 LoRA-AU + 同层高速路（γ=0）+ Top-k 细化 + RSFT，其余全部先不做。把“开启细化是否真提升指标、代价是多少”这张图先画出来，剩下的再说。
